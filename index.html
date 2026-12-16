@@ -1,0 +1,1706 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ecos de Alicia — Metroidvania 2D</title>
+  <style>
+    :root {
+      --bg: #090b10;
+      --panel: rgba(15, 19, 28, 0.88);
+      --panel-border: rgba(148, 163, 184, 0.22);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --hp: #ef4444;
+      --sanity: #a855f7;
+      --battery: #facc15;
+      --accent: #38bdf8;
+      --gold: #fbbf24;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      background: radial-gradient(circle at top, #131826, var(--bg) 70%);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow-x: hidden;
+    }
+
+    #game-shell {
+      position: relative;
+      width: 1120px;
+      max-width: 100%;
+      aspect-ratio: 16 / 9;
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75);
+      background: #050609;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    #hud {
+      position: absolute;
+      inset: 10px 10px auto 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .hud-box {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      backdrop-filter: blur(6px);
+      font-size: 12px;
+    }
+
+    .bars-col {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 225px;
+    }
+
+    .bar-row {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    .bar-track {
+      height: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      transition: width 0.12s ease;
+    }
+
+    #hp-fill { background: linear-gradient(90deg, #dc2626, var(--hp)); }
+    #sanity-fill { background: linear-gradient(90deg, #7e22ce, var(--sanity)); }
+    #battery-fill { background: linear-gradient(90deg, #ca8a04, var(--battery)); }
+
+    .center-hud {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .status-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .badge {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .badge strong { color: var(--gold); }
+
+    .btn-upgrade {
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #bae6fd;
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-upgrade:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.32);
+    }
+
+    .btn-upgrade:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    #minimap-canvas {
+      width: 156px;
+      height: 86px;
+      border-radius: 6px;
+      background: rgba(6, 9, 15, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    #backpack-bar {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 6;
+      backdrop-filter: blur(6px);
+      max-width: 96%;
+    }
+
+    .backpack-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+
+    .slot {
+      width: 44px;
+      height: 44px;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(255, 255, 255, 0.03);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+      padding: 2px;
+    }
+
+    .slot:hover {
+      border-color: var(--accent);
+    }
+
+    .slot .icon {
+      font-size: 15px;
+      line-height: 1.1;
+    }
+
+    .slot .qty {
+      position: absolute;
+      bottom: 1px;
+      right: 3px;
+      font-size: 9px;
+      color: var(--gold);
+      font-weight: 700;
+    }
+
+    .slot .key-num {
+      position: absolute;
+      top: 1px;
+      left: 3px;
+      font-size: 8px;
+      color: var(--muted);
+    }
+
+    #narrative-box {
+      position: absolute;
+      bottom: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(760px, 90%);
+      background: rgba(10, 13, 21, 0.92);
+      border: 1px solid rgba(168, 85, 247, 0.45);
+      border-radius: 9px;
+      padding: 10px 14px;
+      font-size: 13px;
+      line-height: 1.4;
+      color: #f1f5f9;
+      text-align: center;
+      z-index: 6;
+      display: none;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6);
+    }
+
+    #narrative-box.whisper {
+      border-style: dashed;
+      color: #e9d5ff;
+      font-style: italic;
+    }
+
+    #overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(5, 7, 12, 0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      z-index: 20;
+      backdrop-filter: blur(5px);
+    }
+
+    #overlay h1 {
+      font-size: 36px;
+      letter-spacing: 1px;
+      color: #f8fafc;
+      margin-bottom: 8px;
+    }
+
+    #overlay .sub {
+      max-width: 640px;
+      color: #cbd5e1;
+      font-size: 14px;
+      line-height: 1.55;
+      margin-bottom: 18px;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 8px;
+      max-width: 720px;
+      width: 100%;
+      margin-bottom: 20px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .ctrl-item {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 7px;
+      padding: 7px 10px;
+    }
+
+    .ctrl-item kbd {
+      background: #1e293b;
+      border: 1px solid #475569;
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 11px;
+      color: #f8fafc;
+    }
+
+    #start-btn {
+      background: linear-gradient(135deg, #7c3aed, #2563eb);
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: 13px 34px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 10px 28px rgba(124, 58, 237, 0.45);
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+
+    #start-btn:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.12);
+    }
+
+    #controls-help {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game" width="1120" height="630"></canvas>
+
+    <div id="hud">
+      <div class="hud-box bars-col">
+        <div class="bar-row">
+          <div class="bar-label"><span>❤️ Vida</span><span id="hp-text">100/100</span></div>
+          <div class="bar-track"><div id="hp-fill" class="bar-fill" style="width:100%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>🧠 Cordura (&lt;4 Alucina)</span><span id="sanity-text">7.5/10</span></div>
+          <div class="bar-track"><div id="sanity-fill" class="bar-fill" style="width:75%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>🔦 Linterna [F]</span><span id="battery-text">100%</span></div>
+          <div class="bar-track"><div id="battery-fill" class="bar-fill" style="width:100%"></div></div>
+        </div>
+      </div>
+
+      <div class="center-hud">
+        <div class="status-strip">
+          <div class="badge">📦 Recogidos: <strong id="collected-count">0</strong></div>
+          <div class="badge">
+            ⚔️ Arma: <strong id="weapon-name">Regla de Metal (Nv.1)</strong>
+            <button id="upgrade-btn" class="btn-upgrade" disabled>Mejorar</button>
+          </div>
+          <div class="badge">🪞 Espejo Roto: <strong id="mirror-status">No</strong></div>
+        </div>
+        <div class="badge" id="zone-badge">📍 Zona: <strong>Pasillos Oscuros</strong></div>
+      </div>
+
+      <div class="hud-box">
+        <canvas id="minimap-canvas" width="156" height="86"></canvas>
+      </div>
+    </div>
+
+    <div id="narrative-box"></div>
+
+    <div id="backpack-bar">
+      <span class="backpack-title">🎒 Mochila (<span id="bag-count">0</span>/10)</span>
+      <div id="slots-container" style="display:flex; gap:5px;"></div>
+    </div>
+
+    <div id="overlay">
+      <h1 id="overlay-title">ECOS DE ALICIA</h1>
+      <p class="sub" id="overlay-sub">
+        Eres <strong>Alicia Vane</strong>. Despertaste en un colegio abandonado sin recordar cómo llegaste aquí.
+        Explora los pasillos con espejos, la biblioteca donde los libros cambian de lugar y susurran, y el jardín
+        donde aguarda tu reflejo. Si tu cordura cae por debajo de <strong>4</strong>, las alucinaciones alterarán tu realidad.
+      </p>
+      <div class="controls-grid">
+        <div class="ctrl-item"><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd> Moverse</div>
+        <div class="ctrl-item"><kbd>W</kbd> / <kbd>Espacio</kbd> Saltar / Doble salto</div>
+        <div class="ctrl-item"><kbd>Shift</kbd> Esquivar (Dash)</div>
+        <div class="ctrl-item"><kbd>J</kbd> / <kbd>Z</kbd> / <kbd>Clic</kbd> Golpear</div>
+        <div class="ctrl-item"><kbd>F</kbd> Linterna</div>
+        <div class="ctrl-item"><kbd>E</kbd> Interactuar / Leer / Abrir</div>
+      </div>
+      <button id="start-btn" type="button">Iniciar partida</button>
+    </div>
+  </div>
+
+  <p id="controls-help">
+    Física 2D activa: gravedad, doble salto, esquiva con impulso e invulnerabilidad, puertas con llave y combate cuerpo a cuerpo.
+  </p>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const miniCanvas = document.getElementById("minimap-canvas");
+    const miniCtx = miniCanvas.getContext("2d");
+
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+    }
+
+    function playWhisperSound(distorted = false) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const bufferSize = Math.floor(audioCtx.sampleRate * 0.35);
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.45));
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(distorted ? 520 : 1150, now);
+      filter.Q.setValueAtTime(distorted ? 6 : 3.5, now);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.06, now + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.35);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(now);
+    }
+
+    function playTone(freq, duration = 0.12, type = "triangle", vol = 0.08) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    const PHYSICS = {
+      gravity: 1680,
+      moveAccel: 2600,
+      maxRunSpeed: 290,
+      frictionGround: 2400,
+      frictionAir: 450,
+      jumpVelocity: -610,
+      doubleJumpVelocity: -540,
+      dashSpeed: 740,
+      dashDuration: 0.17,
+      dashCooldown: 0.75,
+      maxFallSpeed: 920
+    };
+
+    const MAX_BACKPACK = 10;
+    const ROOM_W = 1120;
+    const ROOM_H = 630;
+
+    const ROOMS = [
+      {
+        id: "hall_west",
+        gx: 0, gy: 0,
+        zone: "Pasillos Oscuros",
+        bgTop: "#090c14", bgBot: "#121726",
+        platforms: [
+          { x: 0, y: 560, w: 1120, h: 70 },
+          { x: 0, y: 0, w: 1120, h: 40 },
+          { x: 0, y: 0, w: 40, h: 630 },
+          { x: 260, y: 445, w: 180, h: 20 },
+          { x: 560, y: 345, w: 190, h: 20 },
+          { x: 830, y: 245, w: 170, h: 20 }
+        ],
+        mirrors: [{ x: 190, y: 430, w: 54, h: 130, label: "Espejo empañado: ves una silueta con uniforme." }],
+        interactables: [
+          { id: "locker_broken_mirror", type: "locker", x: 490, y: 476, w: 52, h: 84, opened: false },
+          { id: "scrap_hall_1", type: "pickup_scrap", x: 895, y: 208, w: 28, h: 28, collected: false }
+        ],
+        doors: [
+          { dir: "right", x: 1094, y: 440, w: 26, h: 120, targetRoom: "hall_east", spawnX: 60, spawnY: 500, locked: false }
+        ],
+        enemies: [
+          { id: "sh_1", type: "shadow", x: 720, y: 516, w: 34, h: 44, vx: 70, minX: 520, maxX: 980, hp: 35, maxHp: 35, alive: true }
+        ]
+      },
+      {
+        id: "hall_east",
+        gx: 1, gy: 0,
+        zone: "Pasillos Oscuros",
+        bgTop: "#0a0d16", bgBot: "#141929",
+        platforms: [
+          { x: 0, y: 560, w: 1120, h: 70 },
+          { x: 0, y: 0, w: 1120, h: 40 },
+          { x: 1080, y: 0, w: 40, h: 630 },
+          { x: 180, y: 430, w: 170, h: 20 },
+          { x: 450, y: 330, w: 200, h: 20 },
+          { x: 760, y: 235, w: 180, h: 20 }
+        ],
+        mirrors: [
+          { x: 520, y: 200, w: 56, h: 130, label: "Espejo agrietado: tu reflejo parpadea tarde." },
+          { x: 960, y: 430, w: 56, h: 130, label: "Espejo oscuro: algo golpea desde el otro lado." }
+        ],
+        interactables: [
+          { id: "key_library_item", type: "pickup_key_lib", x: 835, y: 196, w: 32, h: 32, collected: false },
+          { id: "battery_hall_2", type: "pickup_battery", x: 250, y: 394, w: 28, h: 28, collected: false }
+        ],
+        doors: [
+          { dir: "left", x: 0, y: 440, w: 26, h: 120, targetRoom: "hall_west", spawnX: 1030, spawnY: 500, locked: false },
+          {
+            dir: "down", x: 510, y: 544, w: 110, h: 16,
+            targetRoom: "library_main", spawnX: 140, spawnY: 460,
+            locked: true, keyType: "key_library", doorName: "Puerta a la Biblioteca"
+          }
+        ],
+        enemies: [
+          { id: "sh_2", type: "shadow", x: 640, y: 516, w: 34, h: 44, vx: -85, minX: 220, maxX: 960, hp: 40, maxHp: 40, alive: true }
+        ]
+      },
+      {
+        id: "garden_boss",
+        gx: 2, gy: 0,
+        zone: "El Jardín",
+        bgTop: "#081312", bgBot: "#122622",
+        platforms: [
+          { x: 0, y: 560, w: 1120, h: 70 },
+          { x: 0, y: 0, w: 1120, h: 40 },
+          { x: 1080, y: 0, w: 40, h: 630 },
+          { x: 220, y: 425, w: 190, h: 20 },
+          { x: 710, y: 425, w: 190, h: 20 },
+          { x: 455, y: 300, w: 210, h: 20 }
+        ],
+        mirrors: [
+          { x: 530, y: 170, w: 60, h: 130, label: "El Espejo del Jardín", isBossMirror: true }
+        ],
+        interactables: [
+          { id: "garden_mirror_trigger", type: "boss_mirror", x: 525, y: 170, w: 70, h: 130, triggered: false }
+        ],
+        doors: [
+          { dir: "left", x: 0, y: 440, w: 26, h: 120, targetRoom: "library_deep", spawnX: 1030, spawnY: 500, locked: false }
+        ],
+        enemies: []
+      },
+      {
+        id: "locker_alcove",
+        gx: 0, gy: 1,
+        zone: "Pasillos Oscuros",
+        bgTop: "#080b12", bgBot: "#111624",
+        platforms: [
+          { x: 0, y: 560, w: 1120, h: 70 },
+          { x: 0, y: 0, w: 1120, h: 40 },
+          { x: 0, y: 0, w: 40, h: 630 },
+          { x: 1080, y: 0, w: 40, h: 630 },
+          { x: 350, y: 430, w: 220, h: 20 }
+        ],
+        mirrors: [
+          { x: 780, y: 430, w: 54, h: 130, label: "Espejo roto en el suelo del pasillo lateral." }
+        ],
+        interactables: [
+          { id: "med_alcove_1", type: "pickup_med", x: 440, y: 394, w: 28, h: 28, collected: false },
+          { id: "scrap_alcove_2", type: "pickup_scrap", x: 640, y: 524, w: 28, h: 28, collected: false }
+        ],
+        doors: [
+          { dir: "right", x: 1094, y: 440, w: 26, h: 120, targetRoom: "library_main", spawnX: 60, spawnY: 500, locked: false }
+        ],
+        enemies: [
+          { id: "sh_3", type: "shadow", x: 540, y: 516, w: 34, h: 44, vx: 90, minX: 250, maxX: 950, hp: 40, maxHp: 40, alive: true }
+        ]
+      },
+      {
+        id: "library_main",
+        gx: 1, gy: 1,
+        zone: "Biblioteca",
+        bgTop: "#0e0b16", bgBot: "#1b1429",
+        platforms: [
+          { x: 0, y: 560, w: 1120, h: 70 },
+          { x: 0, y: 0, w: 1120, h: 40 },
+          { x: 200, y: 430, w: 190, h: 20 },
+          { x: 480, y: 325, w: 210, h: 20 },
+          { x: 760, y: 225, w: 190, h: 20 }
+        ],
+        mirrors: [],
+        interactables: [
+          { id: "magic_book", type: "magic_book", x: 565, y: 285, w: 38, h: 36, readCount: 0 },
+          { id: "sanity_tea_1", type: "pickup_sanity", x: 280, y: 394, w: 28, h: 28, collected: false },
+          { id: "scrap_lib_1", type: "pickup_scrap", x: 840, y: 188, w: 28, h: 28, collected: false }
+        ],
+        doors: [
+          { dir: "left", x: 0, y: 440, w: 26, h: 120, targetRoom: "locker_alcove", spawnX: 1030, spawnY: 500, locked: false },
+          { dir: "right", x: 1094, y: 440, w: 26, h: 120, targetRoom: "library_deep", spawnX: 60, spawnY: 500, locked: false }
+        ],
+        enemies: [
+          { id: "lib_1", type: "bookwraith", x: 720, y: 516, w: 36, h: 44, vx: -80, minX: 300, maxX: 980, hp: 50, maxHp: 50, alive: true }
+        ],
+        shiftingBooks: [
+          { baseX: 120, baseY: 360, w: 26, h: 42, phase: 0 },
+          { baseX: 410, baseY: 250, w: 26, h: 42, phase: 1.5 },
+          { baseX: 670, baseY: 160, w: 26, h: 42, phase: 3.1 },
+          { baseX: 940, baseY: 380, w: 26, h: 42, phase: 4.6 }
+        ],
+        whispers: [
+          "“…no recuerdas la campana de las siete, Alicia…”",
+          "“…los libros cambian de sitio cuando apartas la vista…”",
+          "“…la llave del jardín duerme tras las estanterías…”"
+        ]
+      },
+      {
+        id: "library_deep",
+        gx: 2, gy: 1,
+        zone: "Biblioteca",
+        bgTop: "#100c1a", bgBot: "#201630",
+        platforms: [
+          { x: 0, y: 560, w: 1120, h: 70 },
+          { x: 0, y: 0, w: 1120, h: 40 },
+          { x: 1080, y: 0, w: 40, h: 630 },
+          { x: 230, y: 420, w: 180, h: 20 },
+          { x: 520, y: 310, w: 200, h: 20 },
+          { x: 790, y: 420, w: 180, h: 20 }
+        ],
+        mirrors: [],
+        interactables: [
+          { id: "key_garden_item", type: "pickup_key_garden", x: 605, y: 270, w: 32, h: 32, collected: false },
+          { id: "battery_lib_2", type: "pickup_battery", x: 865, y: 384, w: 28, h: 28, collected: false }
+        ],
+        doors: [
+          { dir: "left", x: 0, y: 440, w: 26, h: 120, targetRoom: "library_main", spawnX: 1030, spawnY: 500, locked: false },
+          {
+            dir: "up", x: 830, y: 0, w: 110, h: 24,
+            targetRoom: "garden_boss", spawnX: 120, spawnY: 500,
+            locked: true, keyType: "key_garden", doorName: "Verja hacia El Jardín"
+          }
+        ],
+        enemies: [
+          { id: "lib_2", type: "bookwraith", x: 460, y: 516, w: 36, h: 44, vx: 95, minX: 200, maxX: 950, hp: 55, maxHp: 55, alive: true }
+        ],
+        shiftingBooks: [
+          { baseX: 160, baseY: 240, w: 26, h: 42, phase: 0.7 },
+          { baseX: 460, baseY: 180, w: 26, h: 42, phase: 2.2 },
+          { baseX: 730, baseY: 220, w: 26, h: 42, phase: 3.9 }
+        ],
+        whispers: [
+          "“…otra Alicia observa desde el cristal del jardín…”",
+          "“…si pierdes la cordura, el espejo te reconocerá…”"
+        ]
+      }
+    ];
+
+    const roomMap = Object.fromEntries(ROOMS.map(r => [r.id, r]));
+
+    const STORY_PAGES = [
+      "Página 1: 'Alicia Vane entró al colegio tras escuchar una voz familiar en el pasillo vacío, pero olvidó su propio nombre al cruzar el umbral.'",
+      "Página 2: 'Cada espejo guarda un fragmento de lo que temes olvidar. El espejo roto en los casilleros aún vibra con tu nombre.'",
+      "Página 3: 'En el jardín aguarda tu otra versión: nacida de tus dudas, decidida a ocupar tu lugar en el mundo real.'"
+    ];
+
+    let state = {
+      running: false,
+      gameOver: false,
+      victory: false,
+      time: 0,
+      roomId: "hall_west",
+      visitedRooms: new Set(["hall_west"]),
+      collectedCount: 0,
+      scrapCount: 0,
+      weaponLevel: 1,
+      hasBrokenMirror: false,
+      keys: { key_library: false, key_garden: false },
+      backpack: [],
+      selectedSlot: 0,
+      player: {
+        x: 110, y: 490, w: 30, h: 48,
+        vx: 0, vy: 0, facing: 1,
+        onGround: false, jumpsUsed: 0, maxJumps: 2,
+        dashTimer: 0, dashCooldown: 0, invulnTimer: 0,
+        attackTimer: 0, attackCooldown: 0,
+        hp: 100, maxHp: 100,
+        sanity: 7.5, maxSanity: 10.0,
+        battery: 100, maxBattery: 100,
+        flashlightOn: true
+      },
+      boss: {
+        active: false, defeated: false,
+        x: 540, y: 230, w: 34, h: 52,
+        vx: 0, vy: 0, hp: 180, maxHp: 180,
+        aiTimer: 0, dashTimer: 0, invulnTimer: 0
+      },
+      projectiles: [],
+      particles: [],
+      hallucinationNodes: [],
+      whisperTimer: 3.5,
+      narrativeText: "",
+      narrativeTimer: 0,
+      narrativeIsWhisper: false,
+      cameraShake: 0
+    };
+
+    for (let i = 0; i < 14; i++) {
+      state.hallucinationNodes.push({
+        x: Math.random() * canvas.width,
+        y: Math.random() * canvas.height,
+        r: 6 + Math.random() * 14,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    const keysDown = new Set();
+
+    function showMessage(text, isWhisper = false, duration = 3.5) {
+      state.narrativeText = text;
+      state.narrativeIsWhisper = isWhisper;
+      state.narrativeTimer = duration;
+      const box = document.getElementById("narrative-box");
+      box.textContent = text;
+      box.className = isWhisper ? "whisper" : "";
+      box.style.display = "block";
+    }
+
+    function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+      return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+    }
+
+    function spawnParticles(x, y, color, count) {
+      for (let i = 0; i < count; i++) {
+        state.particles.push({
+          x, y,
+          vx: (Math.random() - 0.5) * 260,
+          vy: -60 - Math.random() * 180,
+          r: 2.5 + Math.random() * 3,
+          color,
+          life: 0.35 + Math.random() * 0.25
+        });
+      }
+    }
+
+    function totalBackpackItems() {
+      return state.backpack.reduce((acc, item) => acc + item.qty, 0);
+    }
+
+    function renderBackpack() {
+      const container = document.getElementById("slots-container");
+      document.getElementById("bag-count").textContent = totalBackpackItems();
+      container.innerHTML = "";
+
+      for (let i = 0; i < MAX_BACKPACK; i++) {
+        const slot = document.createElement("div");
+        slot.className = "slot";
+        const item = state.backpack[i];
+        slot.innerHTML = `<span class="key-num">${i < 9 ? i + 1 : 0}</span>`;
+        if (item) {
+          slot.innerHTML += `<span class="icon">${item.icon}</span><span style="font-size:8px;line-height:1.05">${item.short}</span><span class="qty">x${item.qty}</span>`;
+          slot.title = `${item.name} — Clic para usar`;
+        } else {
+          slot.innerHTML += `<span style="color:#475569">·</span>`;
+          slot.title = "Espacio vacío";
+        }
+        slot.addEventListener("click", () => {
+          ensureAudio();
+          useBackpackSlot(i);
+        });
+        container.appendChild(slot);
+      }
+    }
+
+    function addToBackpack(itemDef) {
+      if (totalBackpackItems() >= MAX_BACKPACK) {
+        showMessage("¡La mochila está llena (máximo 10 objetos)! Usa algún consumible.");
+        return false;
+      }
+      const existing = state.backpack.find(i => i.id === itemDef.id);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        state.backpack.push({ ...itemDef, qty: 1 });
+      }
+      renderBackpack();
+      return true;
+    }
+
+    function getWeaponDamage() {
+      return 16 + (state.weaponLevel - 1) * 11;
+    }
+
+    function getWeaponName() {
+      if (state.weaponLevel === 1) return "Regla de Metal (Nv.1)";
+      if (state.weaponLevel === 2) return "Tubería Escolar (Nv.2)";
+      return "Hoja de Cristal Sombrío (Nv.3)";
+    }
+
+    function upgradeCost() {
+      return state.weaponLevel * 2;
+    }
+
+    function updateHud() {
+      const p = state.player;
+      const room = roomMap[state.roomId];
+      const upgradeBtn = document.getElementById("upgrade-btn");
+
+      document.getElementById("hp-text").textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
+      document.getElementById("hp-fill").style.width = `${(p.hp / p.maxHp) * 100}%`;
+
+      const sanText = document.getElementById("sanity-text");
+      sanText.textContent = `${p.sanity.toFixed(1)}/10${p.sanity < 4 ? " ⚠" : ""}`;
+      sanText.style.color = p.sanity < 4 ? "#f472b6" : "#e2e8f0";
+      document.getElementById("sanity-fill").style.width = `${(p.sanity / p.maxSanity) * 100}%`;
+
+      document.getElementById("battery-text").textContent = `${Math.round(p.battery)}%`;
+      document.getElementById("battery-fill").style.width = `${(p.battery / p.maxBattery) * 100}%`;
+
+      document.getElementById("collected-count").textContent = state.collectedCount;
+      document.getElementById("weapon-name").textContent = getWeaponName();
+
+      if (state.weaponLevel >= 3) {
+        upgradeBtn.textContent = "Máx. Nivel";
+        upgradeBtn.disabled = true;
+      } else {
+        const cost = upgradeCost();
+        upgradeBtn.textContent = `Mejorar (${state.scrapCount}/${cost} Piezas)`;
+        upgradeBtn.disabled = state.scrapCount < cost;
+      }
+
+      document.getElementById("mirror-status").textContent = state.hasBrokenMirror ? "Sí (En mochila)" : "No";
+      document.getElementById("zone-badge").innerHTML = `📍 Zona: <strong>${room.zone}</strong>`;
+    }
+
+    function useBackpackSlot(index) {
+      const item = state.backpack[index];
+      if (!item) return;
+      state.selectedSlot = index;
+
+      const p = state.player;
+      let used = false;
+
+      if (item.type === "med") {
+        if (p.hp < p.maxHp) {
+          p.hp = Math.min(p.maxHp, p.hp + 35);
+          showMessage("Usaste Botiquín escolar: +35 de Vida.");
+          used = true;
+        } else {
+          showMessage("Tu vida ya está al máximo.");
+        }
+      } else if (item.type === "sanity") {
+        if (p.sanity < p.maxSanity) {
+          p.sanity = Math.min(p.maxSanity, +(p.sanity + 3.0).toFixed(1));
+          showMessage("Tomaste Frasco de calma: +3.0 de Cordura.");
+          used = true;
+        } else {
+          showMessage("Tu cordura ya está al máximo.");
+        }
+      } else if (item.type === "battery") {
+        if (p.battery < p.maxBattery) {
+          p.battery = Math.min(p.maxBattery, p.battery + 45);
+          showMessage("Cambiaste Batería: +45% de Linterna.");
+          used = true;
+        } else {
+          showMessage("La batería ya está al 100%.");
+        }
+      } else {
+        showMessage(`${item.name}: objeto clave en tu mochila.`);
+      }
+
+      if (used) {
+        item.qty -= 1;
+        if (item.qty <= 0) {
+          state.backpack.splice(index, 1);
+        }
+        playTone(520, 0.12, "sine", 0.07);
+        renderBackpack();
+        updateHud();
+      }
+    }
+
+    function endGame(won) {
+      state.running = false;
+      const overlay = document.getElementById("overlay");
+      document.getElementById("overlay-title").textContent = won
+        ? "¡MEMORIA RECUPERADA!"
+        : "ALICIA FUE ABSORBIDA";
+      document.getElementById("overlay-sub").textContent = won
+        ? `Derrotaste a tu Otra Versión en El Jardín con ${state.collectedCount} hallazgos registrados. El colegio empieza a desvanecerse.`
+        : "La oscuridad y la pérdida de cordura te alcanzaron. Puedes intentarlo de nuevo.";
+      document.getElementById("start-btn").textContent = "Jugar de nuevo";
+      overlay.style.display = "flex";
+    }
+
+    function triggerAttack() {
+      const p = state.player;
+      if (p.attackCooldown > 0) return;
+      p.attackTimer = 0.16;
+      p.attackCooldown = 0.34;
+      playTone(170 + state.weaponLevel * 45, 0.08, "square", 0.05);
+
+      const reach = 52 + state.weaponLevel * 6;
+      const hx = p.facing === 1 ? p.x + p.w : p.x - reach;
+      const hy = p.y + 4;
+      const hw = reach;
+      const hh = p.h - 6;
+
+      const room = roomMap[state.roomId];
+      const dmg = getWeaponDamage();
+
+      for (const e of room.enemies) {
+        if (!e.alive) continue;
+        if (rectsOverlap(hx, hy, hw, hh, e.x, e.y, e.w, e.h)) {
+          e.hp -= dmg;
+          e.x += p.facing * 24;
+          spawnParticles(e.x + e.w / 2, e.y + e.h / 2, "#f87171", 8);
+          if (e.hp <= 0) {
+            e.alive = false;
+            state.collectedCount += 1;
+            if (Math.random() < 0.65) state.scrapCount += 1;
+            showMessage("Sombra disipada (+1 Recogido).");
+          }
+        }
+      }
+
+      const b = state.boss;
+      if (state.roomId === "garden_boss" && b.active && !b.defeated && b.invulnTimer <= 0) {
+        if (rectsOverlap(hx, hy, hw, hh, b.x, b.y, b.w, b.h)) {
+          b.hp -= dmg;
+          b.invulnTimer = 0.22;
+          b.vx = p.facing * 220;
+          spawnParticles(b.x + b.w / 2, b.y + b.h / 2, "#c084fc", 12);
+          if (b.hp <= 0) {
+            b.hp = 0;
+            b.defeated = true;
+            b.active = false;
+            state.collectedCount += 3;
+            showMessage("¡Has vencido a tu Otra Versión! El espejo del jardín se serena.");
+            setTimeout(() => endGame(true), 1200);
+          }
+        }
+      }
+    }
+
+    function interact() {
+      const p = state.player;
+      const room = roomMap[state.roomId];
+      const px = p.x + p.w / 2;
+      const py = p.y + p.h / 2;
+
+      for (const obj of room.interactables) {
+        const cx = obj.x + obj.w / 2;
+        const cy = obj.y + obj.h / 2;
+        if (Math.hypot(px - cx, py - cy) < 76) {
+          if (obj.type === "locker" && !obj.opened) {
+            obj.opened = true;
+            state.hasBrokenMirror = true;
+            state.collectedCount += 1;
+            addToBackpack({ id: "broken_mirror", name: "Espejo Roto", short: "Espejo", icon: "🪞", type: "key" });
+            p.sanity = Math.max(0, +(p.sanity - 1.2).toFixed(1));
+            playTone(310, 0.25, "sawtooth", 0.07);
+            showMessage("Abriste el casillero y encontraste el ESPEJO ROTO. Tu reflejo parece respirar...");
+            updateHud();
+            return;
+          }
+
+          if (obj.type === "magic_book") {
+            const page = STORY_PAGES[obj.readCount % STORY_PAGES.length];
+            obj.readCount += 1;
+            if (obj.readCount === 1) state.collectedCount += 1;
+            playWhisperSound(false);
+            showMessage(page, false, 6.5);
+            updateHud();
+            return;
+          }
+
+          if (obj.type === "boss_mirror" && !obj.triggered && !state.boss.defeated) {
+            obj.triggered = true;
+            state.boss.active = true;
+            state.boss.x = 680;
+            state.boss.y = 480;
+            state.cameraShake = 0.6;
+            playTone(130, 0.45, "sawtooth", 0.1);
+            showMessage("¡Tu Otra Versión sale del espejo del jardín! Comienza la batalla final.", false, 4.5);
+            return;
+          }
+        }
+      }
+
+      for (const m of room.mirrors) {
+        const cx = m.x + m.w / 2;
+        const cy = m.y + m.h / 2;
+        if (Math.hypot(px - cx, py - cy) < 82) {
+          playWhisperSound(true);
+          showMessage(m.label, true, 4.0);
+          return;
+        }
+      }
+
+      for (const d of room.doors) {
+        if (d.locked) {
+          const cx = d.x + d.w / 2;
+          const cy = d.y + d.h / 2;
+          if (Math.hypot(px - cx, py - cy) < 85) {
+            if (state.keys[d.keyType]) {
+              d.locked = false;
+              playTone(580, 0.16, "triangle", 0.08);
+              showMessage(`Abriste: ${d.doorName}.`);
+            } else {
+              const needed = d.keyType === "key_library" ? "Llave de Biblioteca" : "Llave del Jardín";
+              showMessage(`${d.doorName} cerrada con llave. Necesitas: ${needed}.`);
+            }
+            return;
+          }
+        }
+      }
+    }
+
+    function handleKeyPress(code) {
+      const p = state.player;
+
+      if (code === "KeyW" || code === "ArrowUp" || code === "Space") {
+        if (p.onGround) {
+          p.vy = PHYSICS.jumpVelocity;
+          p.onGround = false;
+          p.jumpsUsed = 1;
+          spawnParticles(p.x + p.w / 2, p.y + p.h, "#94a3b8", 6);
+          playTone(260, 0.09, "sine", 0.06);
+        } else if (p.jumpsUsed < p.maxJumps) {
+          p.vy = PHYSICS.doubleJumpVelocity;
+          p.jumpsUsed++;
+          spawnParticles(p.x + p.w / 2, p.y + p.h, "#38bdf8", 10);
+          playTone(420, 0.11, "triangle", 0.07);
+        }
+      }
+
+      if (code === "ShiftLeft" || code === "ShiftRight") {
+        if (p.dashCooldown <= 0 && p.dashTimer <= 0) {
+          p.dashTimer = PHYSICS.dashDuration;
+          p.dashCooldown = PHYSICS.dashCooldown;
+          p.invulnTimer = Math.max(p.invulnTimer, PHYSICS.dashDuration + 0.08);
+          p.vx = p.facing * PHYSICS.dashSpeed;
+          p.vy = 0;
+          spawnParticles(p.x + p.w / 2, p.y + p.h / 2, "#a855f7", 10);
+          playTone(190, 0.1, "sawtooth", 0.05);
+        }
+      }
+
+      if (code === "KeyJ" || code === "KeyZ") {
+        triggerAttack();
+      }
+
+      if (code === "KeyF") {
+        if (p.battery > 0) {
+          p.flashlightOn = !p.flashlightOn;
+          playTone(p.flashlightOn ? 640 : 420, 0.06, "sine", 0.05);
+        }
+      }
+
+      if (code === "KeyE") {
+        interact();
+      }
+
+      if (code.startsWith("Digit")) {
+        const num = parseInt(code.replace("Digit", ""), 10);
+        if (num >= 1 && num <= 9) {
+          useBackpackSlot(num - 1);
+        }
+      }
+    }
+
+    document.getElementById("upgrade-btn").addEventListener("click", () => {
+      ensureAudio();
+      if (state.weaponLevel >= 3) return;
+      const cost = upgradeCost();
+      if (state.scrapCount >= cost) {
+        state.scrapCount -= cost;
+        state.weaponLevel += 1;
+        playTone(680, 0.18, "triangle", 0.09);
+        showMessage(`¡Arma mejorada a ${getWeaponName()}! Daño aumentado.`);
+        updateHud();
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      const code = e.code;
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(code)) {
+        e.preventDefault();
+      }
+      if (!state.running) return;
+      ensureAudio();
+      if (!keysDown.has(code)) {
+        keysDown.add(code);
+        handleKeyPress(code);
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keysDown.delete(e.code);
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (!state.running || e.button !== 0) return;
+      ensureAudio();
+      triggerAttack();
+    });
+
+    function damagePlayer(hpLoss, sanityLoss, knockDir) {
+      const p = state.player;
+      if (p.invulnTimer > 0) return;
+      p.hp = Math.max(0, p.hp - hpLoss);
+      p.sanity = Math.max(0, +(p.sanity - sanityLoss).toFixed(1));
+      p.invulnTimer = 0.85;
+      p.vx = knockDir * 240;
+      p.vy = -240;
+      state.cameraShake = 0.35;
+      spawnParticles(p.x + p.w / 2, p.y + p.h / 2, "#ef4444", 10);
+      playTone(120, 0.16, "sawtooth", 0.08);
+    }
+
+    function switchRoom(targetId, spawnX, spawnY) {
+      state.roomId = targetId;
+      state.visitedRooms.add(targetId);
+      state.projectiles = [];
+      state.player.x = spawnX;
+      state.player.y = spawnY;
+      state.player.vx = 0;
+      state.player.vy = 0;
+      const r = roomMap[targetId];
+      showMessage(`Entraste a: ${r.zone}.`, false, 2.4);
+    }
+
+    function updateBoss(dt) {
+      const b = state.boss;
+      const p = state.player;
+      const room = roomMap["garden_boss"];
+
+      if (b.invulnTimer > 0) b.invulnTimer -= dt;
+      b.aiTimer -= dt;
+
+      if (b.dashTimer > 0) {
+        b.dashTimer -= dt;
+      } else {
+        const dir = p.x + p.w / 2 < b.x + b.w / 2 ? -1 : 1;
+        b.vx += dir * 680 * dt;
+        b.vx = Math.max(-220, Math.min(220, b.vx));
+
+        if (b.aiTimer <= 0) {
+          b.aiTimer = 2.1;
+          if (Math.random() < 0.55) {
+            b.dashTimer = 0.45;
+            b.vx = dir * 560;
+            playTone(150, 0.2, "sawtooth", 0.07);
+          } else {
+            state.projectiles.push({
+              x: b.x + b.w / 2,
+              y: b.y + b.h / 2,
+              vx: dir * 340,
+              vy: -30 + (Math.random() * 60 - 30),
+              r: 9,
+              life: 3.2
+            });
+            playTone(360, 0.14, "sine", 0.06);
+          }
+        }
+      }
+
+      b.vy = Math.min(PHYSICS.maxFallSpeed, b.vy + PHYSICS.gravity * dt);
+      b.x += b.vx * dt;
+      for (const plat of room.platforms) {
+        if (rectsOverlap(b.x, b.y, b.w, b.h, plat.x, plat.y, plat.w, plat.h)) {
+          if (b.vx > 0) b.x = plat.x - b.w;
+          else if (b.vx < 0) b.x = plat.x + plat.w;
+          b.vx = 0;
+        }
+      }
+      b.y += b.vy * dt;
+      for (const plat of room.platforms) {
+        if (rectsOverlap(b.x, b.y, b.w, b.h, plat.x, plat.y, plat.w, plat.h)) {
+          if (b.vy > 0) { b.y = plat.y - b.h; b.vy = 0; }
+          else if (b.vy < 0) { b.y = plat.y + plat.h; b.vy = 0; }
+        }
+      }
+      b.x = Math.max(50, Math.min(ROOM_W - 50 - b.w, b.x));
+
+      if (rectsOverlap(p.x, p.y, p.w, p.h, b.x, b.y, b.w, b.h)) {
+        damagePlayer(18, 1.3, b.x < p.x ? 1 : -1);
+      }
+    }
+
+    function update(dt) {
+      if (!state.running) return;
+      state.time += dt;
+
+      const p = state.player;
+      const room = roomMap[state.roomId];
+
+      if (p.dashTimer > 0) p.dashTimer -= dt;
+      if (p.dashCooldown > 0) p.dashCooldown -= dt;
+      if (p.invulnTimer > 0) p.invulnTimer -= dt;
+      if (p.attackTimer > 0) p.attackTimer -= dt;
+      if (p.attackCooldown > 0) p.attackCooldown -= dt;
+      if (state.cameraShake > 0) state.cameraShake = Math.max(0, state.cameraShake - dt * 1.8);
+
+      if (state.narrativeTimer > 0) {
+        state.narrativeTimer -= dt;
+        if (state.narrativeTimer <= 0) {
+          document.getElementById("narrative-box").style.display = "none";
+        }
+      }
+
+      if (p.flashlightOn && p.battery > 0) {
+        p.battery = Math.max(0, p.battery - dt * 2.2);
+        if (p.battery === 0) {
+          p.flashlightOn = false;
+          showMessage("La batería de la linterna se agotó.");
+        }
+      }
+
+      const darkFactor = (room.zone === "Pasillos Oscuros" || room.zone === "Biblioteca") && !p.flashlightOn ? 0.24 : 0.05;
+      p.sanity = Math.max(0, +(p.sanity - dt * darkFactor).toFixed(2));
+
+      state.whisperTimer -= dt;
+      if (state.whisperTimer <= 0) {
+        state.whisperTimer = p.sanity < 4 ? 4.5 : 8.5;
+        if (room.whispers && room.whispers.length > 0) {
+          const w = room.whispers[Math.floor(Math.random() * room.whispers.length)];
+          playWhisperSound(p.sanity < 4);
+          showMessage(w, true, 3.2);
+        } else if (p.sanity < 4) {
+          playWhisperSound(true);
+          showMessage("“…¿quién está detrás de ti, Alicia?…”", true, 3.0);
+        }
+      }
+
+      let moveDir = 0;
+      if (keysDown.has("KeyA") || keysDown.has("ArrowLeft")) moveDir -= 1;
+      if (keysDown.has("KeyD") || keysDown.has("ArrowRight")) moveDir += 1;
+
+      if (moveDir !== 0 && p.dashTimer <= 0) {
+        p.facing = moveDir;
+      }
+
+      if (p.dashTimer <= 0) {
+        if (moveDir !== 0) {
+          p.vx += moveDir * PHYSICS.moveAccel * dt;
+          if (Math.abs(p.vx) > PHYSICS.maxRunSpeed) {
+            p.vx = Math.sign(p.vx) * PHYSICS.maxRunSpeed;
+          }
+        } else {
+          const fric = p.onGround ? PHYSICS.frictionGround : PHYSICS.frictionAir;
+          if (Math.abs(p.vx) <= fric * dt) p.vx = 0;
+          else p.vx -= Math.sign(p.vx) * fric * dt;
+        }
+        p.vy = Math.min(PHYSICS.maxFallSpeed, p.vy + PHYSICS.gravity * dt);
+      }
+
+      p.x += p.vx * dt;
+      for (const plat of room.platforms) {
+        if (rectsOverlap(p.x, p.y, p.w, p.h, plat.x, plat.y, plat.w, plat.h)) {
+          if (p.vx > 0) p.x = plat.x - p.w;
+          else if (p.vx < 0) p.x = plat.x + plat.w;
+          p.vx = 0;
+        }
+      }
+
+      p.y += p.vy * dt;
+      p.onGround = false;
+      for (const plat of room.platforms) {
+        if (rectsOverlap(p.x, p.y, p.w, p.h, plat.x, plat.y, plat.w, plat.h)) {
+          if (p.vy > 0) {
+            p.y = plat.y - p.h;
+            p.vy = 0;
+            p.onGround = true;
+            p.jumpsUsed = 0;
+          } else if (p.vy < 0) {
+            p.y = plat.y + plat.h;
+            p.vy = 0;
+          }
+        }
+      }
+
+      p.x = Math.max(0, Math.min(ROOM_W - p.w, p.x));
+      p.y = Math.max(0, Math.min(ROOM_H - p.h, p.y));
+
+      for (const obj of room.interactables) {
+        if (obj.collected) continue;
+        if (rectsOverlap(p.x, p.y, p.w, p.h, obj.x, obj.y, obj.w, obj.h)) {
+          if (obj.type === "pickup_scrap") {
+            obj.collected = true;
+            state.scrapCount += 1;
+            state.collectedCount += 1;
+            playTone(620, 0.1, "sine", 0.06);
+            showMessage("Recogiste una Pieza metálica (útil para mejorar armas).");
+          } else if (obj.type === "pickup_key_lib") {
+            obj.collected = true;
+            state.keys.key_library = true;
+            state.collectedCount += 1;
+            addToBackpack({ id: "key_lib", name: "Llave de Biblioteca", short: "Llave Bib", icon: "🗝️", type: "key" });
+            playTone(740, 0.14, "triangle", 0.07);
+            showMessage("Obtuviste la Llave de Biblioteca.");
+          } else if (obj.type === "pickup_key_garden") {
+            obj.collected = true;
+            state.keys.key_garden = true;
+            state.collectedCount += 1;
+            addToBackpack({ id: "key_gard", name: "Llave del Jardín", short: "Llave Jard", icon: "🗝️", type: "key" });
+            playTone(780, 0.14, "triangle", 0.07);
+            showMessage("Obtuviste la Llave del Jardín.");
+          } else if (obj.type === "pickup_med") {
+            if (addToBackpack({ id: "medkit", name: "Botiquín escolar", short: "Botiquín", icon: "🩹", type: "med" })) {
+              obj.collected = true;
+              state.collectedCount += 1;
+              showMessage("Guardaste un Botiquín escolar en tu mochila.");
+            }
+          } else if (obj.type === "pickup_sanity") {
+            if (addToBackpack({ id: "calming", name: "Frasco de calma", short: "Calma", icon: "🧪", type: "sanity" })) {
+              obj.collected = true;
+              state.collectedCount += 1;
+              showMessage("Guardaste un Frasco de calma en tu mochila.");
+            }
+          } else if (obj.type === "pickup_battery") {
+            if (addToBackpack({ id: "batt", name: "Batería", short: "Batería", icon: "🔋", type: "battery" })) {
+              obj.collected = true;
+              state.collectedCount += 1;
+              showMessage("Guardaste una Batería en tu mochila.");
+            }
+          }
+        }
+      }
+
+      for (const d of room.doors) {
+        if (!d.locked && rectsOverlap(p.x, p.y, p.w, p.h, d.x - 6, d.y - 6, d.w + 12, d.h + 12)) {
+          switchRoom(d.targetRoom, d.spawnX, d.spawnY);
+          break;
+        }
+      }
+
+      for (const e of room.enemies) {
+        if (!e.alive) continue;
+        e.x += e.vx * dt;
+        if (e.x < e.minX) { e.x = e.minX; e.vx = Math.abs(e.vx); }
+        if (e.x + e.w > e.maxX) { e.x = e.maxX - e.w; e.vx = -Math.abs(e.vx); }
+        if (rectsOverlap(p.x, p.y, p.w, p.h, e.x, e.y, e.w, e.h)) {
+          damagePlayer(14, 1.1, e.x < p.x ? 1 : -1);
+        }
+      }
+
+      if (state.roomId === "garden_boss" && state.boss.active && !state.boss.defeated) {
+        updateBoss(dt);
+      }
+
+      for (let i = state.projectiles.length - 1; i >= 0; i--) {
+        const pr = state.projectiles[i];
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        pr.life -= dt;
+        if (rectsOverlap(p.x, p.y, p.w, p.h, pr.x - pr.r, pr.y - pr.r, pr.r * 2, pr.r * 2)) {
+          damagePlayer(16, 1.2, Math.sign(pr.vx) || 1);
+          state.projectiles.splice(i, 1);
+          continue;
+        }
+        if (pr.life <= 0 || pr.x < 0 || pr.x > ROOM_W) {
+          state.projectiles.splice(i, 1);
+        }
+      }
+
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 600 * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) state.particles.splice(i, 1);
+      }
+
+      if (p.hp <= 0) {
+        p.hp = 0;
+        endGame(false);
+      }
+
+      updateHud();
+    }
+
+    function drawMinimap() {
+      miniCtx.clearRect(0, 0, miniCanvas.width, miniCanvas.height);
+      const cellW = 46;
+      const cellH = 34;
+      const ox = 9;
+      const oy = 9;
+
+      for (const r of ROOMS) {
+        const x = ox + r.gx * (cellW + 2);
+        const y = oy + r.gy * (cellH + 2);
+        const visited = state.visitedRooms.has(r.id);
+        const current = state.roomId === r.id;
+
+        miniCtx.fillStyle = current ? "#38bdf8" : visited ? "#334155" : "#111827";
+        miniCtx.fillRect(x, y, cellW, cellH);
+        miniCtx.strokeStyle = current ? "#f8fafc" : "#64748b";
+        miniCtx.strokeRect(x, y, cellW, cellH);
+      }
+    }
+
+    function draw() {
+      const room = roomMap[state.roomId];
+      const p = state.player;
+      const isHallucinating = p.sanity < 4;
+
+      ctx.save();
+      if (state.cameraShake > 0 || isHallucinating) {
+        const mag = state.cameraShake * 10 + (isHallucinating ? Math.sin(state.time * 18) * 2.5 : 0);
+        ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
+      const grad = ctx.createLinearGradient(0, 0, 0, ROOM_H);
+      grad.addColorStop(0, room.bgTop);
+      grad.addColorStop(1, room.bgBot);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, ROOM_W, ROOM_H);
+
+      if (room.zone === "Pasillos Oscuros") {
+        ctx.fillStyle = "rgba(255,255,255,0.03)";
+        for (let x = 80; x < ROOM_W; x += 180) {
+          ctx.fillRect(x, 110, 90, 380);
+        }
+      } else if (room.zone === "Biblioteca") {
+        ctx.fillStyle = "rgba(168, 85, 247, 0.05)";
+        for (let x = 60; x < ROOM_W; x += 220) {
+          ctx.fillRect(x, 90, 120, 470);
+        }
+        if (room.shiftingBooks) {
+          for (const bk of room.shiftingBooks) {
+            const bx = bk.baseX + Math.sin(state.time * 2.1 + bk.phase) * 48;
+            const by = bk.baseY + Math.cos(state.time * 1.6 + bk.phase) * 22;
+            ctx.fillStyle = "#8b5cf6";
+            ctx.fillRect(bx, by, bk.w, bk.h);
+            ctx.strokeStyle = "#ddd6fe";
+            ctx.strokeRect(bx, by, bk.w, bk.h);
+          }
+        }
+      } else if (room.zone === "El Jardín") {
+        ctx.fillStyle = "rgba(16, 185, 129, 0.06)";
+        ctx.beginPath();
+        ctx.arc(560, 260, 290, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const m of room.mirrors) {
+        if (m.isBossMirror && state.boss.active) continue;
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(m.x - 5, m.y - 5, m.w + 10, m.h + 10);
+        ctx.fillStyle = isHallucinating ? "rgba(192, 132, 252, 0.35)" : "rgba(125, 211, 252, 0.22)";
+        ctx.fillRect(m.x, m.y, m.w, m.h);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(m.x, m.y, m.w, m.h);
+      }
+
+      for (const d of room.doors) {
+        ctx.fillStyle = d.locked ? "#991b1b" : "#15803d";
+        ctx.fillRect(d.x, d.y, d.w, d.h);
+        ctx.strokeStyle = "#f8fafc";
+        ctx.strokeRect(d.x, d.y, d.w, d.h);
+        if (d.locked) {
+          ctx.fillStyle = "#fde047";
+          ctx.font = "bold 12px sans-serif";
+          ctx.fillText("🔒", d.x + 4, d.y + d.h / 2);
+        }
+      }
+
+      for (const plat of room.platforms) {
+        ctx.fillStyle = "#1e2433";
+        ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(plat.x, plat.y, plat.w, 4);
+      }
+
+      for (const obj of room.interactables) {
+        if (obj.collected) continue;
+        if (obj.type === "locker") {
+          ctx.fillStyle = obj.opened ? "#334155" : "#475569";
+          ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+          ctx.strokeStyle = "#94a3b8";
+          ctx.strokeRect(obj.x, obj.y, obj.w, obj.h);
+        } else if (obj.type === "magic_book") {
+          const floatY = obj.y + Math.sin(state.time * 4) * 4;
+          ctx.fillStyle = "#a855f7";
+          ctx.fillRect(obj.x, floatY, obj.w, obj.h);
+          ctx.strokeStyle = "#f3e8ff";
+          ctx.strokeRect(obj.x, floatY, obj.w, obj.h);
+        } else if (obj.type !== "boss_mirror") {
+          ctx.fillStyle = "#fbbf24";
+          ctx.beginPath();
+          ctx.arc(obj.x + obj.w / 2, obj.y + obj.h / 2, obj.w / 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      for (const e of room.enemies) {
+        if (!e.alive) continue;
+        ctx.fillStyle = e.type === "bookwraith" ? "#7e22ce" : "#be123c";
+        ctx.fillRect(e.x, e.y, e.w, e.h);
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(e.x + 7, e.y + 10, 5, 5);
+        ctx.fillRect(e.x + e.w - 12, e.y + 10, 5, 5);
+      }
+
+      const b = state.boss;
+      if (state.roomId === "garden_boss" && b.active && !b.defeated) {
+        ctx.fillStyle = b.invulnTimer > 0 ? "#ffffff" : "#d8b4fe";
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.fillStyle = "#311042";
+        ctx.fillRect(b.x + 4, b.y + 22, b.w - 8, 22);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(b.x + 8, b.y + 10, 5, 5);
+        ctx.fillRect(b.x + b.w - 13, b.y + 10, 5, 5);
+
+        ctx.fillStyle = "rgba(0,0,0,0.65)";
+        ctx.fillRect(310, 62, 500, 14);
+        ctx.fillStyle = "#c084fc";
+        ctx.fillRect(310, 62, 500 * (b.hp / b.maxHp), 14);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 11px sans-serif";
+        ctx.fillText(`OTRA VERSIÓN (REFLEJO) — ${b.hp}/${b.maxHp}`, 455, 73);
+      }
+
+      if (p.invulnTimer <= 0 || Math.floor(state.time * 20) % 2 === 0) {
+        ctx.fillStyle = "#854d0e";
+        const bagX = p.facing === 1 ? p.x - 6 : p.x + p.w - 2;
+        ctx.fillRect(bagX, p.y + 18, 8, 18);
+
+        ctx.fillStyle = "#fde68a";
+        ctx.fillRect(p.x + 6, p.y, 18, 16);
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(p.x + 5, p.y - 2, 20, 7);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(p.x + 7, p.y + 16, 16, 10);
+        ctx.fillStyle = "#1d4ed8";
+        ctx.fillRect(p.x + 6, p.y + 26, 18, 12);
+
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(p.x + 8, p.y + 38, 5, 10);
+        ctx.fillRect(p.x + 17, p.y + 38, 5, 10);
+      }
+
+      if (p.attackTimer > 0) {
+        const reach = 52 + state.weaponLevel * 6;
+        const hx = p.facing === 1 ? p.x + p.w : p.x - reach;
+        ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.fillRect(hx, p.y + 6, reach, p.h - 10);
+      }
+
+      for (const pr of state.projectiles) {
+        ctx.fillStyle = "#e879f9";
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const pt of state.particles) {
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x, pt.y, pt.r, pt.r);
+      }
+
+      if (!p.flashlightOn || p.battery <= 0) {
+        ctx.fillStyle = "rgba(3, 5, 10, 0.68)";
+        ctx.fillRect(0, 0, ROOM_W, ROOM_H);
+      } else {
+        const cx = p.x + p.w / 2;
+        const cy = p.y + 18;
+        const rad = ctx.createRadialGradient(cx, cy, 26, cx, cy, 290);
+        rad.addColorStop(0, "rgba(254, 249, 195, 0.16)");
+        rad.addColorStop(0.55, "rgba(5, 7, 14, 0.12)");
+        rad.addColorStop(1, "rgba(3, 5, 11, 0.72)");
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, 0, ROOM_W, ROOM_H);
+      }
+
+      if (isHallucinating) {
+        const pulse = 0.14 + Math.abs(Math.sin(state.time * 4)) * 0.14;
+        ctx.fillStyle = `rgba(147, 51, 234, ${pulse})`;
+        ctx.fillRect(0, 0, ROOM_W, ROOM_H);
+
+        for (const hn of state.hallucinationNodes) {
+          const hx = hn.x + Math.sin(state.time * 2.5 + hn.phase) * 28;
+          const hy = hn.y + Math.cos(state.time * 2.1 + hn.phase) * 20;
+          ctx.strokeStyle = "rgba(244, 114, 182, 0.45)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(hx, hy, hn.r * 1.4, hn.r * 0.75, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = "rgba(250, 204, 21, 0.55)";
+          ctx.beginPath();
+          ctx.arc(hx, hy, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+      drawMinimap();
+    }
+
+    function resetGame() {
+      for (const r of ROOMS) {
+        for (const obj of r.interactables) {
+          if (obj.opened !== undefined) obj.opened = false;
+          if (obj.collected !== undefined) obj.collected = false;
+          if (obj.readCount !== undefined) obj.readCount = 0;
+          if (obj.triggered !== undefined) obj.triggered = false;
+        }
+        for (const d of r.doors) {
+          if (d.keyType) d.locked = true;
+        }
+        for (const e of r.enemies) {
+          e.alive = true;
+          e.hp = e.maxHp;
+        }
+      }
+
+      state = {
+        ...state,
+        running: true,
+        gameOver: false,
+        victory: false,
+        time: 0,
+        roomId: "hall_west",
+        visitedRooms: new Set(["hall_west"]),
+        collectedCount: 0,
+        scrapCount: 1,
+        weaponLevel: 1,
+        hasBrokenMirror: false,
+        keys: { key_library: false, key_garden: false },
+        backpack: [],
+        selectedSlot: 0,
+        projectiles: [],
+        particles: [],
+        narrativeTimer: 0,
+        cameraShake: 0,
+        player: {
+          x: 110, y: 490, w: 30, h: 48,
+          vx: 0, vy: 0, facing: 1,
+          onGround: false, jumpsUsed: 0, maxJumps: 2,
+          dashTimer: 0, dashCooldown: 0, invulnTimer: 0,
+          attackTimer: 0, attackCooldown: 0,
+          hp: 100, maxHp: 100,
+          sanity: 7.5, maxSanity: 10.0,
+          battery: 100, maxBattery: 100,
+          flashlightOn: true
+        },
+        boss: {
+          active: false, defeated: false,
+          x: 540, y: 230, w: 34, h: 52,
+          vx: 0, vy: 0, hp: 180, maxHp: 180,
+          aiTimer: 0, dashTimer: 0, invulnTimer: 0
+        }
+      };
+
+      renderBackpack();
+      updateHud();
+      document.getElementById("narrative-box").style.display = "none";
+      document.getElementById("overlay").style.display = "none";
+      showMessage("Despiertas en un pasillo oscuro del colegio. Revisa los casilleros [E] y avanza.", false, 4.5);
+    }
+
+    document.getElementById("start-btn").addEventListener("click", () => {
+      ensureAudio();
+      resetGame();
+    });
+
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    renderBackpack();
+    updateHud();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

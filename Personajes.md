@@ -1,0 +1,1 @@
+Principal (tu): Alicia Vane, personaje principal, no recuerda como llego al asilcolegio

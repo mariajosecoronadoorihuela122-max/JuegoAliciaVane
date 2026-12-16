@@ -1,0 +1,1216 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RealLife - Simulador de vida real</title>
+
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #101820;
+    color: white;
+    font-family: Arial, sans-serif;
+    overflow: hidden;
+}
+
+#game-container {
+    width: 100vw;
+    height: 100vh;
+}
+
+canvas {
+    display: block;
+}
+
+#interface {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    width: 260px;
+    padding: 14px;
+    background: rgba(10,15,20,.88);
+    border: 1px solid #53616b;
+    border-radius: 12px;
+    z-index: 10;
+    pointer-events: none;
+}
+
+#interface h2 {
+    color: #63e6be;
+    margin-bottom: 10px;
+}
+
+.stat {
+    margin: 9px 0;
+    font-size: 13px;
+}
+
+.bar {
+    height: 10px;
+    background: #333;
+    border-radius: 10px;
+    margin-top: 5px;
+    overflow: hidden;
+}
+
+.fill {
+    height: 100%;
+    width: 100%;
+    transition: width .3s;
+}
+
+#life { background: #e74c3c; }
+#hunger { background: #f1c40f; }
+#energy { background: #3498db; }
+#happiness { background: #2ecc71; }
+
+#emotions {
+    margin-top: 12px;
+    color: #f1c40f;
+}
+
+#money {
+    color: #63e6be;
+    font-weight: bold;
+}
+
+#actions {
+    position: fixed;
+    bottom: 15px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10,15,20,.9);
+    padding: 12px 18px;
+    border-radius: 12px;
+    font-size: 12px;
+    text-align: center;
+    width: min(95%, 650px);
+    z-index: 10;
+    line-height: 1.8;
+    pointer-events: none;
+}
+
+#message {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    background: rgba(10,15,20,.92);
+    border: 1px solid #63e6be;
+    border-radius: 10px;
+    padding: 14px;
+    max-width: 280px;
+    display: none;
+    z-index: 20;
+}
+
+#conversation {
+    position: fixed;
+    bottom: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(90%, 450px);
+    padding: 20px;
+    background: rgba(10,15,20,.95);
+    border: 1px solid #63e6be;
+    border-radius: 15px;
+    display: none;
+    z-index: 30;
+    text-align: center;
+}
+
+#conversation h3 {
+    color: #63e6be;
+    margin-bottom: 10px;
+}
+
+button {
+    background: #16a085;
+    border: none;
+    color: white;
+    padding: 9px 15px;
+    margin: 5px;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #1abc9c;
+}
+
+@media(max-width:600px) {
+    #interface {
+        width: 190px;
+        padding: 9px;
+        font-size: 11px;
+    }
+    #actions {
+        font-size: 10px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="interface">
+    <h2>🌎 RealLife</h2>
+
+    <div class="stat">
+        ❤️ Vida
+        <div class="bar"><div id="life" class="fill"></div></div>
+    </div>
+
+    <div class="stat">
+        🍔 Hambre
+        <div class="bar"><div id="hunger" class="fill"></div></div>
+    </div>
+
+    <div class="stat">
+        ⚡ Energía
+        <div class="bar"><div id="energy" class="fill"></div></div>
+    </div>
+
+    <div class="stat">
+        😊 Felicidad
+        <div class="bar"><div id="happiness" class="fill"></div></div>
+    </div>
+
+    <div id="emotions">😊 Emoción: Feliz</div>
+    <p style="margin-top:8px">💰 Dinero: <span id="money">$250</span></p>
+    <p style="margin-top:5px">🌤️ Clima: <span id="weather">Soleado</span></p>
+    <p style="margin-top:5px">📍 Lugar: <span id="location">Ciudad</span></p>
+</div>
+
+<div id="message"></div>
+
+<div id="conversation">
+    <h3 id="npc-name">Persona</h3>
+    <p id="npc-text">Hola, ¿cómo estás?</p>
+    <div>
+        <button onclick="talk('saludo')">Saludar</button>
+        <button onclick="talk('amistad')">Conversar</button>
+        <button onclick="talk('despedida')">Despedirse</button>
+        <button onclick="closeConversation()">Cerrar</button>
+    </div>
+</div>
+
+<div id="actions">
+    <b>CONTROLES</b><br>
+    WASD / Flechas: Moverse |
+    SHIFT: Correr |
+    E: Conversar |
+    C: Agacharse |
+    X: Sentarse |
+    Z: Echarse |
+    F: Saludar |
+    ESPACIO: Saltar / Doble salto |
+    ENTER: Interactuar |
+    ESC: Cerrar
+</div>
+
+<div id="game-container"></div>
+
+<script>
+
+// ======================================
+// CONFIGURACIÓN GENERAL
+// ======================================
+
+const config = {
+    type: Phaser.AUTO,
+    parent: "game-container",
+    width: window.innerWidth,
+    height: window.innerHeight,
+    backgroundColor: "#83bd78",
+    physics: {
+        default: "arcade",
+        arcade: {
+            debug: false
+        }
+    },
+    scale: {
+        mode: Phaser.Scale.RESIZE,
+        autoCenter: Phaser.Scale.CENTER_BOTH
+    },
+    scene: {
+        preload,
+        create,
+        update
+    }
+};
+
+const game = new Phaser.Game(config);
+
+let player;
+let npcs = [];
+let buildings = [];
+let objects = [];
+let keys;
+let cursors;
+let actionKeys = {};
+let stats;
+let currentNPC = null;
+let currentLocation = "Ciudad";
+let world;
+let camera;
+let weather = "Soleado";
+let messageTimer;
+let isSitting = false;
+let isCrouching = false;
+let isLying = false;
+let isGreeting = false;
+let jumpCount = 0;
+let jumpTween;
+let lastNPCUpdate = 0;
+
+// ======================================
+// GENERADOR DE PERSONAJES
+// ======================================
+
+const names = [
+    "Lucas","Sofía","Mateo","Valentina","Daniel",
+    "Camila","Gabriel","Isabella","Diego","Martina",
+    "Samuel","Lucía","Nicolás","Emma","Andrés",
+    "Victoria","Tomás","Paula","Julián","Carolina"
+];
+
+const npcColors = [
+    0xe74c3c,0x3498db,0xf1c40f,
+    0x9b59b6,0x1abc9c,0xe67e22,
+    0xecf0f1,0x34495e,0xff80ab
+];
+
+// ======================================
+// CREACIÓN DEL JUEGO
+// ======================================
+
+function preload() {}
+
+function create() {
+
+    world = this;
+
+    this.physics.world.setBounds(0,0,3000,3000);
+
+    camera = this.cameras.main;
+
+    camera.setBounds(0,0,3000,3000);
+
+    stats = {
+        life: 100,
+        hunger: 100,
+        energy: 100,
+        happiness: 100,
+        money: 250,
+        emotion: "Feliz"
+    };
+
+    // Jugador aleatorio
+
+    const playerColor = Phaser.Utils.Array.GetRandom(npcColors);
+
+    player = this.add.container(1500,1500);
+
+    const shadow = this.add.ellipse(0,13,27,10,0x000000,.2);
+
+    const body = this.add.rectangle(0,0,23,30,playerColor);
+    body.setStrokeStyle(2,0x222222);
+
+    const head = this.add.circle(0,-21,11,0xffd2a6);
+    head.setStrokeStyle(1,0x333333);
+
+    const eyes = this.add.circle(-4,-22,1.5,0x222222);
+    const eye2 = this.add.circle(4,-22,1.5,0x222222);
+
+    player.add([shadow,body,head,eyes,eye2]);
+
+    player.body = this.physics.add.existing(player);
+
+    player.body.setCollideWorldBounds(true);
+    player.body.setSize(24,30);
+    player.body.setOffset(-12,-15);
+
+    player.jumpHeight = 0;
+    player.jumpShadow = shadow;
+    player.bodySprite = body;
+
+    camera.startFollow(player,true,.08,.08);
+
+    // Controles
+
+    keys = this.input.keyboard.addKeys(
+        "W,A,S,D,SHIFT,E,C,X,Z,F,SPACE,ENTER,ESC"
+    );
+
+    cursors = this.input.keyboard.createCursorKeys();
+
+    // Crear ciudad
+
+    createCity(this);
+
+    // NPCs
+
+    for(let i=0;i<65;i++){
+        createNPC(this);
+    }
+
+    // Objetos del escenario
+
+    createObjects(this);
+
+    // Clima
+
+    changeWeather(this);
+
+    this.time.addEvent({
+        delay: 45000,
+        callback: () => changeWeather(this),
+        loop: true
+    });
+
+    // Ciclo de necesidades
+
+    this.time.addEvent({
+        delay: 4000,
+        callback: updateStats,
+        loop: true
+    });
+
+    showMessage("¡Bienvenido a RealLife! Explora la ciudad.");
+}
+
+// ======================================
+// CREAR CIUDAD
+// ======================================
+
+function createCity(scene){
+
+    const locations = [
+        ["🏥 Hospital",500,500,0xe8f6f3],
+        ["🚔 Policía",1100,500,0xd6eaf8],
+        ["🏫 Escuela",1700,500,0xf9e79f],
+        ["🥐 Pastelería",2300,500,0xf5cba7],
+
+        ["👕 Tienda de ropa",500,1100,0xf5b7b1],
+        ["🏖️ Playa",1100,1100,0x85c1e9],
+        ["🛍️ Centro comercial",1700,1100,0xd7bde2],
+        ["🌳 Plaza",2300,1100,0x82e0aa],
+
+        ["🏠 Vecindario",500,1700,0xf0b27a],
+        ["🐶 Tienda mascotas",1100,1700,0xfadbd8],
+        ["💊 Farmacia",1700,1700,0xd6eaf8],
+        ["📚 Biblioteca",2300,1700,0xd2b4de],
+
+        ["🌲 Parque",500,2300,0x58d68d],
+        ["⛽ Gasolinera",1100,2300,0xf7dc6f],
+        ["🛒 Supermercado",1700,2300,0xaed6f1],
+        ["🍕 Restaurante",2300,2300,0xf1948a]
+    ];
+
+    // Caminos
+
+    for(let i=0;i<5;i++){
+        scene.add.rectangle(
+            1500, 300+i*600, 3000, 100, 0xb6aa91
+        ).setDepth(0);
+    }
+
+    for(let i=0;i<5;i++){
+        scene.add.rectangle(
+            300+i*600,1500,100,3000,0xb6aa91
+        ).setDepth(0);
+    }
+
+    locations.forEach(loc=>{
+
+        const [name,x,y,color] = loc;
+
+        const building = scene.add.rectangle(
+            x,y,230,170,color
+        );
+
+        building.setStrokeStyle(5,0x5d6d7e);
+        building.setDepth(1);
+
+        const label = scene.add.text(
+            x,y-10,name,
+            {
+                fontSize:"17px",
+                color:"#17202a",
+                fontStyle:"bold",
+                backgroundColor:"#ffffffcc",
+                padding:{x:8,y:6}
+            }
+        ).setOrigin(.5).setDepth(3);
+
+        buildings.push({
+            x,y,name,
+            width:230,
+            height:170,
+            label
+        });
+
+    });
+
+    // Casas y vecindarios adicionales
+
+    for(let i=0;i<25;i++){
+
+        const x=Phaser.Math.Between(100,2900);
+        const y=Phaser.Math.Between(100,2900);
+
+        if(Math.random()>.5){
+
+            const house=scene.add.rectangle(
+                x,y,75,65,0xd98880
+            );
+
+            house.setStrokeStyle(3,0x784212);
+            house.setDepth(1);
+
+            scene.add.triangle(
+                x,y-45,0,40,40,40,20,0,
+                0x943126
+            ).setDepth(1);
+
+        }
+    }
+}
+
+// ======================================
+// CREACIÓN DE PERSONAJES SECUNDARIOS
+// ======================================
+
+function createNPC(scene){
+
+    const x=Phaser.Math.Between(100,2900);
+    const y=Phaser.Math.Between(100,2900);
+
+    const color=Phaser.Utils.Array.GetRandom(npcColors);
+
+    const npc=scene.add.container(x,y);
+
+    const shadow=scene.add.ellipse(0,12,25,8,0x000000,.2);
+    const body=scene.add.rectangle(0,0,20,28,color);
+    const head=scene.add.circle(0,-19,10,0xffd2a6);
+
+    const eyes=scene.add.circle(-3,-20,1.5,0x222222);
+    const eyes2=scene.add.circle(3,-20,1.5,0x222222);
+
+    npc.add([shadow,body,head,eyes,eyes2]);
+
+    npc.setDepth(y+2);
+
+    npc.data={
+        name:Phaser.Utils.Array.GetRandom(names),
+        speed:Phaser.Math.Between(15,45),
+        direction:Math.random()*Math.PI*2,
+        mood:Phaser.Utils.Array.GetRandom([
+            "Feliz","Triste","Enojado","Tranquilo"
+        ]),
+        conversation:Phaser.Utils.Array.GetRandom([
+            "¡Qué bonito día!",
+            "Estoy dando un paseo.",
+            "¿Conoces esta ciudad?",
+            "Me gusta vivir aquí.",
+            "Hoy tengo muchas cosas que hacer.",
+            "¡Hola! ¿Cómo estás?"
+        ])
+    };
+
+    npcs.push(npc);
+}
+
+// ======================================
+// OBJETOS DEL MUNDO
+// ======================================
+
+function createObjects(scene){
+
+    // Árboles
+
+    for(let i=0;i<100;i++){
+
+        const x=Phaser.Math.Between(50,2950);
+        const y=Phaser.Math.Between(50,2950);
+
+        const tree=scene.add.container(x,y);
+
+        tree.add([
+            scene.add.rectangle(0,12,12,35,0x784212),
+            scene.add.circle(0,-10,22,0x228b22)
+        ]);
+
+        tree.setDepth(y);
+    }
+
+    // Autos y motos
+
+    for(let i=0;i<30;i++){
+
+        const x=Phaser.Math.Between(100,2900);
+        const y=Phaser.Math.Between(100,2900);
+
+        const car=scene.add.container(x,y);
+
+        const color=Phaser.Utils.Array.GetRandom([
+            0xe74c3c,0x3498db,0xf1c40f,0xffffff
+        ]);
+
+        car.add([
+            scene.add.rectangle(0,0,48,24,color),
+            scene.add.rectangle(0,-2,22,15,0x85c1e9),
+            scene.add.circle(-15,12,5,0x222222),
+            scene.add.circle(15,12,5,0x222222)
+        ]);
+
+        car.setDepth(y);
+    }
+
+    // Monedas y billetes
+
+    for(let i=0;i<40;i++){
+
+        const x=Phaser.Math.Between(100,2900);
+        const y=Phaser.Math.Between(100,2900);
+
+        const coin=scene.add.circle(
+            x,y,8,0xffd700
+        );
+
+        coin.setStrokeStyle(2,0xffa500);
+        coin.setDepth(y);
+
+        objects.push({
+            sprite:coin,
+            type:"money",
+            value:10
+        });
+    }
+
+    // Plantas
+
+    for(let i=0;i<80;i++){
+
+        const x=Phaser.Math.Between(100,2900);
+        const y=Phaser.Math.Between(100,2900);
+
+        scene.add.circle(x,y,5,0x16a085).setDepth(y);
+    }
+
+    // Semáforos
+
+    for(let i=0;i<12;i++){
+
+        const x=Phaser.Math.Between(100,2900);
+        const y=Phaser.Math.Between(100,2900);
+
+        scene.add.rectangle(x,y,9,45,0x333333).setDepth(y);
+
+        const light=scene.add.circle(
+            x,y-15,5,0xe74c3c
+        );
+
+        light.setDepth(y+1);
+    }
+
+    // Billetes adicionales
+
+    const bills=[10,20,50,100];
+
+    for(let i=0;i<12;i++){
+
+        const x=Phaser.Math.Between(100,2900);
+        const y=Phaser.Math.Between(100,2900);
+
+        const value=Phaser.Utils.Array.GetRandom(bills);
+
+        const bill=scene.add.rectangle(
+            x,y,25,15,0x2ecc71
+        );
+
+        bill.setStrokeStyle(2,0x145a32);
+
+        objects.push({
+            sprite:bill,
+            type:"money",
+            value
+        });
+    }
+
+    // Comida
+
+    for(let i=0;i<20;i++){
+
+        const x=Phaser.Math.Between(100,2900);
+        const y=Phaser.Math.Between(100,2900);
+
+        const food=scene.add.circle(
+            x,y,9,0xff8c42
+        );
+
+        objects.push({
+            sprite:food,
+            type:"food",
+            value:25
+        });
+    }
+}
+
+// ======================================
+// MOVIMIENTO DEL JUGADOR
+// ======================================
+
+function update(time,delta){
+
+    if(!player || !player.body) return;
+
+    const speed=keys.SHIFT.isDown && stats.energy>0 && !isSitting && !isLying
+        ? 230 : 120;
+
+    let velocityX=0;
+    let velocityY=0;
+
+    if(!isSitting && !isLying){
+
+        if(keys.A.isDown || cursors.left.isDown) velocityX=-1;
+        if(keys.D.isDown || cursors.right.isDown) velocityX=1;
+        if(keys.W.isDown || cursors.up.isDown) velocityY=-1;
+        if(keys.S.isDown || cursors.down.isDown) velocityY=1;
+
+    }
+
+    if(velocityX!==0 && velocityY!==0){
+
+        velocityX*=0.707;
+        velocityY*=0.707;
+
+    }
+
+    player.body.setVelocity(
+        velocityX*speed,
+        velocityY*speed
+    );
+
+    if(keys.SHIFT.isDown && (velocityX || velocityY)){
+        stats.energy=Math.max(0,stats.energy-.04);
+    }
+
+    player.setDepth(player.y+player.jumpHeight);
+
+    // Animación de agacharse
+
+    if(Phaser.Input.Keyboard.JustDown(keys.C)){
+        isCrouching=!isCrouching;
+        isSitting=false;
+        isLying=false;
+        player.bodySprite.setScale(1,isCrouching?.65:1);
+        showMessage(isCrouching?"Te has agachado":"Te has levantado");
+    }
+
+    // Sentarse
+
+    if(Phaser.Input.Keyboard.JustDown(keys.X)){
+        isSitting=!isSitting;
+        isLying=false;
+        isCrouching=false;
+        player.body.setVelocity(0,0);
+        player.bodySprite.setScale(1,isSitting?.65:1);
+        showMessage(isSitting?"Te has sentado":"Te has levantado");
+    }
+
+    // Echarse
+
+    if(Phaser.Input.Keyboard.JustDown(keys.Z)){
+        isLying=!isLying;
+        isSitting=false;
+        isCrouching=false;
+        player.body.setVelocity(0,0);
+        player.setAngle(isLying?90:0);
+        showMessage(isLying?"Te has echado":"Te has levantado");
+    }
+
+    // Saludar
+
+    if(Phaser.Input.Keyboard.JustDown(keys.F)){
+        isGreeting=true;
+        showMessage("👋 ¡Has saludado!");
+        world.time.delayedCall(1000,()=>isGreeting=false);
+    }
+
+    // Conversar
+
+    if(Phaser.Input.Keyboard.JustDown(keys.E)){
+        interactNPC();
+    }
+
+    // Interactuar
+
+    if(Phaser.Input.Keyboard.JustDown(keys.ENTER)){
+        interactWorld();
+    }
+
+    // Saltar y doble salto
+
+    if(Phaser.Input.Keyboard.JustDown(keys.SPACE)){
+        if(jumpCount<2){
+
+            jumpCount++;
+
+            const heights=[-45,-70];
+
+            player.jumpHeight=heights[jumpCount-1];
+
+            if(jumpTween) jumpTween.stop();
+
+            jumpTween=world.tweens.add({
+                targets:player,
+                jumpHeight:0,
+                duration:500,
+                ease:"Quad.easeOut",
+                onComplete:()=>{
+                    jumpCount=0;
+                    player.jumpHeight=0;
+                }
+            });
+
+        }
+    }
+
+    // Movimiento de NPC
+
+    updateNPCs(delta);
+
+    // Recolección de objetos
+
+    collectObjects();
+
+    // Detectar lugares
+
+    detectLocation();
+
+    // Actualizar profundidad
+
+    player.setDepth(player.y+10);
+
+    updateInterface();
+}
+
+// ======================================
+// MOVIMIENTO DE NPC
+// ======================================
+
+function updateNPCs(delta){
+
+    if(world.time.now-lastNPCUpdate<1200) return;
+
+    lastNPCUpdate=world.time.now;
+
+    npcs.forEach(npc=>{
+
+        if(!npc.active) return;
+
+        if(currentNPC===npc) return;
+
+        if(Math.random()<.4){
+
+            npc.data.direction=Math.random()*Math.PI*2;
+
+        }
+
+        const distance=Phaser.Math.Distance.Between(
+            npc.x,npc.y,player.x,player.y
+        );
+
+        if(distance<220){
+
+            npc.data.direction=Phaser.Math.Angle.Between(
+                npc.x,npc.y,player.x,player.y
+            );
+
+        }
+
+        const dx=Math.cos(npc.data.direction);
+        const dy=Math.sin(npc.data.direction);
+
+        npc.x+=dx*npc.data.speed*.025;
+        npc.y+=dy*npc.data.speed*.025;
+
+        npc.x=Phaser.Math.Clamp(npc.x,30,2970);
+        npc.y=Phaser.Math.Clamp(npc.y,30,2970);
+
+        npc.setDepth(npc.y+5);
+
+    });
+}
+
+// ======================================
+// CONVERSACIÓN
+// ======================================
+
+function interactNPC(){
+
+    let closest=null;
+    let minDistance=100;
+
+    npcs.forEach(npc=>{
+
+        const distance=Phaser.Math.Distance.Between(
+            player.x,player.y,npc.x,npc.y
+        );
+
+        if(distance<minDistance){
+            minDistance=distance;
+            closest=npc;
+        }
+
+    });
+
+    if(closest){
+
+        currentNPC=closest;
+
+        document.getElementById("npc-name").innerText=
+            closest.data.name;
+
+        document.getElementById("npc-text").innerText=
+            closest.data.conversation;
+
+        document.getElementById("conversation").style.display="block";
+
+        world.physics.pause();
+
+    }else{
+
+        showMessage("No hay personas cerca.");
+
+    }
+}
+
+function talk(type){
+
+    if(!currentNPC) return;
+
+    const messages={
+        saludo:"¡Hola! Qué gusto verte.",
+        amistad:"Me gusta conversar contigo. ¿Qué planes tienes hoy?",
+        despedida:"¡Hasta pronto! Que tengas un buen día."
+    };
+
+    document.getElementById("npc-text").innerText=
+        messages[type];
+
+    if(type==="amistad"){
+        stats.happiness=Math.min(100,stats.happiness+5);
+    }
+
+    if(type==="saludo"){
+        stats.happiness=Math.min(100,stats.happiness+2);
+    }
+
+    if(type==="despedida"){
+        closeConversation();
+    }
+
+    updateEmotion();
+    updateInterface();
+}
+
+function closeConversation(){
+
+    document.getElementById("conversation").style.display="none";
+
+    currentNPC=null;
+
+    world.physics.resume();
+
+}
+
+// ======================================
+// INTERACCIONES CON EL MUNDO
+// ======================================
+
+function interactWorld(){
+
+    if(currentLocation.includes("Restaurante") ||
+       currentLocation.includes("Pastelería") ||
+       currentLocation.includes("Supermercado")){
+
+        if(stats.money>=20){
+
+            stats.money-=20;
+            stats.hunger=Math.min(100,stats.hunger+35);
+            stats.happiness=Math.min(100,stats.happiness+8);
+
+            showMessage("🍔 Has comprado comida por $20.");
+
+        }else{
+
+            showMessage("No tienes suficiente dinero.");
+
+        }
+
+    }else if(currentLocation.includes("Hospital")){
+
+        stats.life=Math.min(100,stats.life+30);
+        showMessage("🏥 Has recibido atención médica.");
+
+    }else if(currentLocation.includes("Parque") ||
+             currentLocation.includes("Plaza")){
+
+        stats.happiness=Math.min(100,stats.happiness+12);
+        stats.energy=Math.min(100,stats.energy+10);
+
+        showMessage("🌳 Has disfrutado de la naturaleza.");
+
+    }else if(currentLocation.includes("Farmacia")){
+
+        showMessage("💊 Has visitado la farmacia.");
+
+    }else{
+
+        showMessage("Has explorado: "+currentLocation);
+
+    }
+
+    updateEmotion();
+    updateInterface();
+}
+
+// ======================================
+// DETECTAR UBICACIÓN
+// ======================================
+
+function detectLocation(){
+
+    let found="Ciudad";
+
+    buildings.forEach(building=>{
+
+        const distance=Phaser.Math.Distance.Between(
+            player.x,player.y,building.x,building.y
+        );
+
+        if(distance<180){
+            found=building.name;
+        }
+
+    });
+
+    currentLocation=found;
+
+    document.getElementById("location").innerText=found;
+}
+
+// ======================================
+// RECOGER OBJETOS
+// ======================================
+
+function collectObjects(){
+
+    objects.forEach((obj,index)=>{
+
+        if(!obj.sprite.active) return;
+
+        const distance=Phaser.Math.Distance.Between(
+            player.x,player.y,obj.sprite.x,obj.sprite.y
+        );
+
+        if(distance<25){
+
+            if(obj.type==="money"){
+
+                stats.money+=obj.value;
+
+                showMessage("💰 Has encontrado $"+obj.value);
+
+            }else if(obj.type==="food"){
+
+                stats.hunger=Math.min(100,stats.hunger+obj.value);
+
+                showMessage("🍎 Has encontrado comida.");
+
+            }
+
+            obj.sprite.destroy();
+
+            objects.splice(index,1);
+
+        }
+
+    });
+
+}
+
+// ======================================
+// SISTEMA DE CLIMA
+// ======================================
+
+function changeWeather(scene){
+
+    const climates=["Soleado","Lluvioso","Nublado","Nevado"];
+
+    weather=Phaser.Utils.Array.GetRandom(climates);
+
+    document.getElementById("weather").innerText=weather;
+
+    if(scene.weatherParticles){
+        scene.weatherParticles.destroy();
+    }
+
+    scene.weatherParticles=null;
+
+    if(weather==="Lluvioso"){
+
+        scene.weatherParticles=scene.add.particles(
+            0,0,"__WHITE"
+        );
+
+        // Indicador visual del clima
+        showMessage("🌧️ Está lloviendo.");
+
+    }else if(weather==="Nevado"){
+
+        showMessage("❄️ Está nevando.");
+
+    }else if(weather==="Soleado"){
+
+        showMessage("☀️ El día está soleado.");
+
+    }else{
+
+        showMessage("☁️ El cielo está nublado.");
+
+    }
+
+}
+
+// ======================================
+// NECESIDADES DEL JUGADOR
+// ======================================
+
+function updateStats(){
+
+    stats.hunger=Math.max(0,stats.hunger-1.5);
+
+    if(stats.hunger<20){
+        stats.life=Math.max(0,stats.life-1);
+    }
+
+    if(stats.energy<15){
+        stats.happiness=Math.max(0,stats.happiness-1);
+    }
+
+    if(!isSitting && !isLying){
+        stats.energy=Math.max(0,stats.energy-.5);
+    }else{
+        stats.energy=Math.min(100,stats.energy+3);
+    }
+
+    if(stats.hunger<30){
+        stats.emotion="Hambriento";
+    }else if(stats.energy<20){
+        stats.emotion="Agotado";
+    }else if(stats.happiness<30){
+        stats.emotion="Triste";
+    }else{
+        stats.emotion="Feliz";
+    }
+
+    updateEmotion();
+    updateInterface();
+
+}
+
+// ======================================
+// SISTEMA DE EMOCIONES
+// ======================================
+
+function updateEmotion(){
+
+    const emotions=document.getElementById("emotions");
+
+    if(stats.hunger<20){
+        stats.emotion="Hambriento";
+        emotions.innerText="😫 Emoción: Hambriento";
+    }
+    else if(stats.energy<20){
+        stats.emotion="Agotado";
+        emotions.innerText="😴 Emoción: Agotado";
+    }
+    else if(stats.happiness<30){
+        stats.emotion="Triste";
+        emotions.innerText="😢 Emoción: Triste";
+    }
+    else if(stats.emotion==="Enojado"){
+        emotions.innerText="😠 Emoción: Enojado";
+    }
+    else{
+        stats.emotion="Feliz";
+        emotions.innerText="😊 Emoción: Feliz";
+    }
+
+}
+
+// ======================================
+// INTERFAZ
+// ======================================
+
+function updateInterface(){
+
+    document.getElementById("life").style.width=
+        stats.life+"%";
+
+    document.getElementById("hunger").style.width=
+        stats.hunger+"%";
+
+    document.getElementById("energy").style.width=
+        stats.energy+"%";
+
+    document.getElementById("happiness").style.width=
+        stats.happiness+"%";
+
+    document.getElementById("money").innerText=
+        "$"+stats.money;
+
+}
+
+function showMessage(message){
+
+    const box=document.getElementById("message");
+
+    box.innerText=message;
+    box.style.display="block";
+
+    clearTimeout(messageTimer);
+
+    messageTimer=setTimeout(()=>{
+        box.style.display="none";
+    },2500);
+
+}
+
+// ======================================
+// CIERRE
+// ======================================
+
+window.addEventListener("resize",()=>{
+
+    if(game && game.scale){
+        game.scale.resize(window.innerWidth,window.innerHeight);
+    }
+
+});
+
+</script>
+</body>
+</html>
